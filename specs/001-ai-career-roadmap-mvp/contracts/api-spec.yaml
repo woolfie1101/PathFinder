@@ -1,0 +1,942 @@
+openapi: 3.0.3
+info:
+  title: PathFinder API
+  description: AI-Based Career Roadmap Platform API
+  version: 1.0.0
+  contact:
+    name: PathFinder Team
+    email: support@pathfinder.example.com
+
+servers:
+  - url: http://localhost:8080/api
+    description: Local development server
+  - url: https://api.pathfinder.example.com/api
+    description: Production server
+
+security:
+  - BearerAuth: []
+
+tags:
+  - name: Authentication
+    description: User authentication and session management
+  - name: Profile
+    description: User profile and career information
+  - name: Survey
+    description: AI-driven career assessment
+  - name: Roadmap
+    description: Career roadmap generation and retrieval
+  - name: Resources
+    description: Learning resource recommendations
+
+paths:
+  # ==================== Authentication Endpoints ====================
+
+  /auth/callback:
+    post:
+      tags:
+        - Authentication
+      summary: Handle OAuth callback from Supabase
+      description: Processes OAuth callback and validates Supabase session tokens
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                access_token:
+                  type: string
+                  description: Supabase access token from OAuth flow
+                refresh_token:
+                  type: string
+                  description: Supabase refresh token
+              required:
+                - access_token
+                - refresh_token
+      responses:
+        '200':
+          description: Successfully authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/me:
+    get:
+      tags:
+        - Authentication
+      summary: Get current authenticated user
+      description: Returns current user information from JWT token
+      responses:
+        '200':
+          description: Current user information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/logout:
+    post:
+      tags:
+        - Authentication
+      summary: Logout current user
+      description: Invalidates current session (client-side token removal)
+      responses:
+        '204':
+          description: Successfully logged out
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ==================== Profile Endpoints ====================
+
+  /profile:
+    get:
+      tags:
+        - Profile
+      summary: Get user profile
+      description: Retrieves authenticated user's career profile
+      responses:
+        '200':
+          description: User profile information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    put:
+      tags:
+        - Profile
+      summary: Update user profile
+      description: Updates user's career information
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          description: Profile updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /profile/skills:
+    get:
+      tags:
+        - Profile
+      summary: Get user's skills
+      description: Returns all skills associated with the user
+      responses:
+        '200':
+          description: List of user skills
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserSkill'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags:
+        - Profile
+      summary: Add skill to user profile
+      description: Adds a new skill with proficiency level
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                skill_id:
+                  type: integer
+                  example: 42
+                proficiency_level:
+                  type: string
+                  enum: [beginner, intermediate, advanced, expert]
+                  example: intermediate
+              required:
+                - skill_id
+                - proficiency_level
+      responses:
+        '201':
+          description: Skill added successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSkill'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Skill already exists for user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  # ==================== Survey Endpoints ====================
+
+  /survey/question:
+    post:
+      tags:
+        - Survey
+      summary: Get next AI-generated question
+      description: Generates next contextual question based on previous answers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                previous_answers:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      question:
+                        type: string
+                      answer:
+                        type: string
+                  description: Array of previous Q&A pairs
+                  example:
+                    - question: "What is your current job title?"
+                      answer: "Software Engineer"
+                    - question: "How many years of experience do you have?"
+                      answer: "5 years"
+      responses:
+        '200':
+          description: Next question generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Question'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /survey/answer:
+    post:
+      tags:
+        - Survey
+      summary: Submit answer to question
+      description: Saves user's answer to current assessment question
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                question_id:
+                  type: string
+                  description: Identifier for the question
+                  example: "q_job_title"
+                answer:
+                  type: string
+                  description: User's answer
+                  example: "Senior Backend Developer"
+              required:
+                - question_id
+                - answer
+      responses:
+        '200':
+          description: Answer saved successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: "Answer saved"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /survey/complete:
+    post:
+      tags:
+        - Survey
+      summary: Finalize profile completion
+      description: Marks user profile as complete after survey
+      responses:
+        '200':
+          description: Profile marked complete
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ==================== Roadmap Endpoints ====================
+
+  /roadmap/generate:
+    post:
+      tags:
+        - Roadmap
+      summary: Generate personalized roadmap
+      description: AI generates career roadmap based on user profile
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                target_role:
+                  type: string
+                  description: Optional override for target role
+                  example: "Senior Full Stack Engineer"
+      responses:
+        '201':
+          description: Roadmap generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Roadmap'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '428':
+          description: Profile incomplete
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /roadmap:
+    get:
+      tags:
+        - Roadmap
+      summary: Get user's roadmaps
+      description: Returns all roadmaps for authenticated user
+      parameters:
+        - name: status
+          in: query
+          description: Filter by roadmap status
+          schema:
+            type: string
+            enum: [active, archived, completed]
+      responses:
+        '200':
+          description: List of roadmaps
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Roadmap'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /roadmap/{roadmapId}:
+    get:
+      tags:
+        - Roadmap
+      summary: Get specific roadmap
+      description: Retrieves a single roadmap by ID
+      parameters:
+        - name: roadmapId
+          in: path
+          required: true
+          description: Roadmap ID
+          schema:
+            type: integer
+            example: 123
+      responses:
+        '200':
+          description: Roadmap details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoadmapDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      tags:
+        - Roadmap
+      summary: Update roadmap status
+      description: Updates roadmap status (active/archived/completed)
+      parameters:
+        - name: roadmapId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [active, archived, completed]
+                  example: archived
+              required:
+                - status
+      responses:
+        '200':
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Roadmap'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /roadmap/{roadmapId}/nodes:
+    get:
+      tags:
+        - Roadmap
+      summary: Get roadmap nodes
+      description: Returns all learning nodes for a roadmap
+      parameters:
+        - name: roadmapId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: node_type
+          in: query
+          description: Filter by node type
+          schema:
+            type: string
+            enum: [core, expansion]
+      responses:
+        '200':
+          description: List of roadmap nodes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RoadmapNode'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /roadmap/node/{nodeId}:
+    get:
+      tags:
+        - Roadmap
+      summary: Get node details
+      description: Retrieves detailed information about a single node
+      parameters:
+        - name: nodeId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Node details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoadmapNodeDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      tags:
+        - Roadmap
+      summary: Update node completion status
+      description: Marks node as completed or incomplete
+      parameters:
+        - name: nodeId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                completion_status:
+                  type: boolean
+                  example: true
+              required:
+                - completion_status
+      responses:
+        '200':
+          description: Node updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoadmapNode'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  # ==================== Resources Endpoints ====================
+
+  /roadmap/node/{nodeId}/resources:
+    get:
+      tags:
+        - Resources
+      summary: Get learning resources for node
+      description: Returns recommended external learning resources
+      parameters:
+        - name: nodeId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: content_type
+          in: query
+          description: Filter by content type
+          schema:
+            type: string
+            enum: [course, book, video, article, tutorial, certification]
+      responses:
+        '200':
+          description: List of learning resources
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/LearningResource'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /skills:
+    get:
+      tags:
+        - Profile
+      summary: Get all available skills
+      description: Returns master list of skills in the system
+      parameters:
+        - name: category
+          in: query
+          description: Filter by skill category
+          schema:
+            type: string
+            enum: [frontend, backend, database, devops, mobile, design, soft_skills, other]
+        - name: search:
+          in: query
+          description: Search skills by name
+          schema:
+            type: string
+      responses:
+        '200':
+          description: List of skills
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Skill'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+# ==================== Component Schemas ====================
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Supabase JWT access token
+
+  schemas:
+    # ========== Authentication Schemas ==========
+
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        access_token:
+          type: string
+          description: JWT access token
+        refresh_token:
+          type: string
+          description: Refresh token
+        expires_in:
+          type: integer
+          description: Token expiration in seconds
+          example: 3600
+
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        email:
+          type: string
+          format: email
+          example: "user@example.com"
+        created_at:
+          type: string
+          format: date-time
+
+    # ========== Profile Schemas ==========
+
+    Profile:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 42
+        user_id:
+          type: string
+          format: uuid
+        job_title:
+          type: string
+          example: "Software Engineer"
+        years_experience:
+          type: integer
+          example: 5
+        industry:
+          type: string
+          example: "Technology"
+        target_role:
+          type: string
+          example: "Senior Full Stack Developer"
+        target_companies:
+          type: array
+          items:
+            type: string
+          example: ["Google", "Microsoft", "Stripe"]
+        completion_status:
+          type: string
+          enum: [incomplete, complete]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    ProfileUpdateRequest:
+      type: object
+      properties:
+        job_title:
+          type: string
+        years_experience:
+          type: integer
+          minimum: 0
+        industry:
+          type: string
+        target_role:
+          type: string
+        target_companies:
+          type: array
+          items:
+            type: string
+
+    Skill:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        name:
+          type: string
+          example: "React"
+        category:
+          type: string
+          enum: [frontend, backend, database, devops, mobile, design, soft_skills, other]
+          example: frontend
+        market_demand:
+          type: integer
+          minimum: 0
+          maximum: 100
+          example: 85
+
+    UserSkill:
+      type: object
+      properties:
+        id:
+          type: integer
+        skill:
+          $ref: '#/components/schemas/Skill'
+        proficiency_level:
+          type: string
+          enum: [beginner, intermediate, advanced, expert]
+          example: intermediate
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    # ========== Survey Schemas ==========
+
+    Question:
+      type: object
+      properties:
+        question_id:
+          type: string
+          example: "q_current_role"
+        question:
+          type: string
+          example: "What is your current job role?"
+        context_type:
+          type: string
+          enum: [skill, experience, goal, preference]
+          example: experience
+        required:
+          type: boolean
+          example: true
+
+    # ========== Roadmap Schemas ==========
+
+    Roadmap:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 123
+        user_id:
+          type: string
+          format: uuid
+        target_role:
+          type: string
+          example: "Senior Backend Engineer"
+        estimated_completion_months:
+          type: integer
+          example: 6
+        status:
+          type: string
+          enum: [active, archived, completed]
+          example: active
+        generated_at:
+          type: string
+          format: date-time
+        last_accessed_at:
+          type: string
+          format: date-time
+
+    RoadmapDetail:
+      allOf:
+        - $ref: '#/components/schemas/Roadmap'
+        - type: object
+          properties:
+            nodes:
+              type: array
+              items:
+                $ref: '#/components/schemas/RoadmapNode'
+
+    RoadmapNode:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 456
+        roadmap_id:
+          type: integer
+          example: 123
+        title:
+          type: string
+          example: "Master React Hooks"
+        description:
+          type: string
+          example: "Learn useState, useEffect, useContext, and custom hooks"
+        node_type:
+          type: string
+          enum: [core, expansion]
+          example: core
+        estimated_hours:
+          type: integer
+          example: 40
+        difficulty_level:
+          type: string
+          enum: [beginner, intermediate, advanced, expert]
+          example: intermediate
+        sequence_order:
+          type: integer
+          example: 3
+        completion_status:
+          type: boolean
+          example: false
+        created_at:
+          type: string
+          format: date-time
+
+    RoadmapNodeDetail:
+      allOf:
+        - $ref: '#/components/schemas/RoadmapNode'
+        - type: object
+          properties:
+            prerequisites:
+              type: array
+              items:
+                type: object
+                properties:
+                  node_id:
+                    type: integer
+                  title:
+                    type: string
+                  dependency_type:
+                    type: string
+                    enum: [required, recommended]
+            resources:
+              type: array
+              items:
+                $ref: '#/components/schemas/LearningResource'
+
+    LearningResource:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 789
+        title:
+          type: string
+          example: "React - The Complete Guide 2024"
+        provider:
+          type: string
+          example: "Udemy"
+        url:
+          type: string
+          format: uri
+          example: "https://www.udemy.com/course/react-complete-guide/?aff=pathfinder"
+        description:
+          type: string
+          example: "Deep dive into React including hooks, context, and advanced patterns"
+        content_type:
+          type: string
+          enum: [course, book, video, article, tutorial, certification]
+          example: course
+        estimated_cost_usd:
+          type: number
+          format: decimal
+          example: 19.99
+        quality_rating:
+          type: number
+          format: decimal
+          minimum: 0
+          maximum: 5
+          example: 4.7
+        created_at:
+          type: string
+          format: date-time
+
+    # ========== Error Schemas ==========
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Bad Request"
+        message:
+          type: string
+          example: "Invalid input data"
+        timestamp:
+          type: string
+          format: date-time
+        path:
+          type: string
+          example: "/api/profile"
+
+  responses:
+    BadRequest:
+      description: Invalid request data
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    Unauthorized:
+      description: Authentication required or invalid token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    Forbidden:
+      description: Access denied - user does not own this resource
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
